@@ -1,4 +1,4 @@
-const CACHE_NAME = 'robostore-pwa-v1';
+const CACHE_NAME = 'robostore-pwa-v2';
 const APP_SHELL = [
   './',
   './index.html',
@@ -39,11 +39,6 @@ self.addEventListener('fetch', (event) => {
 
   // Never cache Apps Script API calls or cross-origin image traffic
   if (url.origin !== self.location.origin) {
-    return;
-  }
-
-  // Keep /admin/ requests strictly scoped to the admin Service Worker
-  if (url.pathname.includes('/admin/')) {
     return;
   }
 

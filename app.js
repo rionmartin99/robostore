@@ -784,17 +784,17 @@
       deferredInstall.prompt();
       try { await deferredInstall.userChoice; } catch (_) {}
       deferredInstall = null;
-      $('install-btn').classList.add('hidden');
+      $('install-wrap').classList.add('hidden');
     });
 
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
       deferredInstall = e;
-      $('install-btn').classList.remove('hidden');
+      $('install-wrap').classList.remove('hidden');
     });
     window.addEventListener('appinstalled', () => {
       deferredInstall = null;
-      $('install-btn').classList.add('hidden');
+      $('install-wrap').classList.add('hidden');
     });
 
     window.addEventListener('online', updateOnlineBanner);
