@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>RoboStore — Robotics Parts Store</title>
+  <meta name="description" content="Browse robotics parts, kits, and sensors and place orders with receipt upload.">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="RoboStore">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div id="offline-banner" class="alert alert-offline hidden" role="status">
+    Offline — browsing cached catalog. Reconnect before submitting an order.
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- Page 1: Delivery Details Login -->
+  <section id="login-page" class="page active">
+    <div class="login-card">
+      <button id="nav-forward-to-store" type="button" class="btn-icon login-forward-btn hidden" title="Continue to store" aria-label="Continue to store">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+      </button>
+
+      <div class="brand-head">
+        <img src="./icons/logo.webp" alt="RoboStore logo" class="brand-logo">
+        <h1>RoboStore</h1>
+        <p>Enter your delivery details to start ordering.</p>
+      </div>
+
+      <div id="login-loading" class="login-loading hidden">
+        <span class="spinner" aria-hidden="true"></span>
+        <span>Loading store catalog...</span>
+      </div>
+
+      <div id="login-error" class="alert alert-error hidden" role="alert" style="margin-bottom:14px;">
+        <span id="login-error-message">Could not load store data.</span>
+        <div style="margin-top:8px;">
+          <button id="retry-load-btn" type="button" class="btn btn-sm">Retry</button>
+        </div>
+      </div>
+
+      <form id="login-form" class="login-form">
+        <div class="field">
+          <label for="user-name">Full name</label>
+          <input id="user-name" type="text" class="input" autocomplete="name" required>
+        </div>
+        <div class="field">
+          <label for="user-contact">Contact number</label>
+          <input id="user-contact" type="tel" class="input" autocomplete="tel" required>
+        </div>
+        <div class="field">
+          <label for="user-address">Complete delivery address</label>
+          <textarea id="user-address" class="textarea" rows="3" autocomplete="street-address" required></textarea>
+        </div>
+        <button id="start-shopping-btn" type="submit" class="btn btn-primary btn-full">Start shopping</button>
+      </form>
+
+      <div class="login-footer">
+        <a href="./admin/">Admin dashboard</a>
+        <button id="install-btn" type="button" class="btn btn-sm hidden">Install app</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Page 2: Store Catalog -->
+  <section id="store-page" class="page">
+    <header class="store-header">
+      <div class="store-header-inner">
+        <div class="header-user">
+          <button id="nav-back-to-login" type="button" class="btn-icon" title="Back to delivery details" aria-label="Back to delivery details">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+          </button>
+          <div class="header-user-info">
+            <div id="user-welcome" class="header-name">Hi</div>
+            <div id="order-ref-number" class="header-ref"></div>
+          </div>
+          <button id="edit-details-btn" type="button" class="btn-icon" title="Edit delivery details" aria-label="Edit delivery details">
+            <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+        </div>
+
+        <div class="header-actions">
+          <button id="show-featured-btn" type="button" class="btn btn-sm hidden">Deals</button>
+          <button id="search-button" type="button" class="btn-icon" title="Search products" aria-label="Search products">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          </button>
+          <button id="nav-forward-to-checkout" type="button" class="btn-icon hidden" title="Go to checkout" aria-label="Go to checkout">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main id="product-list" class="product-grid"></main>
+
+    <button id="cart-toggle-open-btn" type="button" class="cart-fab" aria-label="Open cart">
+      <svg class="icon icon-lg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
+      <span id="cart-count-badge" class="cart-badge hidden">0</span>
+    </button>
+
+    <div id="cart-widget-container" class="cart-drawer-wrap">
+      <div class="cart-panel">
+        <div class="cart-head">
+          <h2>Your cart</h2>
+          <button id="cart-toggle-close-btn" type="button" class="btn-icon" aria-label="Collapse cart">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+        </div>
+        <div id="cart-items" class="cart-items"></div>
+        <p id="cart-empty-msg" style="text-align:center;color:var(--ink-muted);padding:12px 0;margin:0;">Your cart is empty.</p>
+        <div class="cart-total-bar">
+          <div class="cart-total-row">
+            <span>Total</span>
+            <span id="cart-total" class="price">₱0.00</span>
+          </div>
+          <div id="cart-discount-info" class="cart-discount-note hidden"></div>
+        </div>
+      </div>
+      <button id="checkout-button" type="button" class="btn btn-primary cart-checkout-btn hidden">Checkout</button>
+    </div>
+  </section>
+
+  <!-- Page 3: Checkout Summary -->
+  <section id="checkout-page" class="page">
+    <header class="store-header">
+      <div class="store-header-inner" style="max-width:720px;">
+        <button id="back-to-store-btn" type="button" class="btn-icon" aria-label="Back to store">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+        </button>
+        <h1 style="margin:0;font-size:17px;color:var(--ink);flex:1;text-align:center;">Order summary</h1>
+        <span style="width:38px;"></span>
+      </div>
+    </header>
+
+    <main class="checkout-main">
+      <div id="summary-user-details"></div>
+      <h2 class="section-title">Items</h2>
+      <div id="summary-items"></div>
+      <div class="summary-card" style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;">
+        <span style="font-size:17px;font-weight:700;color:var(--ink);">Total</span>
+        <span id="summary-grandtotal" class="tabular" style="font-size:20px;font-weight:800;color:var(--accent);">₱0.00</span>
+      </div>
+    </main>
+
+    <footer class="checkout-footer">
+      <div class="checkout-footer-inner">
+        <button id="order-now-btn" type="button" class="btn btn-primary btn-full" style="min-height:48px;font-size:15px;">Place order</button>
+      </div>
+    </footer>
+  </section>
+
+  <!-- Overlay: Featured Products -->
+  <div id="featured-products-overlay" class="overlay featured-overlay" role="dialog" aria-modal="true" aria-label="Featured package">
+    <button id="featured-close-btn" type="button" class="featured-close" aria-label="Close featured products">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
+    <div id="featured-products-container"></div>
+  </div>
+
+  <!-- Overlay: Search -->
+  <div id="search-overlay" class="overlay overlay-scroll" role="dialog" aria-modal="true" aria-label="Search parts">
+    <div class="search-overlay-inner">
+      <div style="display:flex;gap:8px;align-items:center;">
+        <input id="search-input" type="search" class="input" placeholder="Search for robotics parts...">
+        <button id="search-close-btn" type="button" class="btn">Close</button>
+      </div>
+      <div id="search-results" class="search-results hidden"></div>
+    </div>
+  </div>
+
+  <!-- Overlay: Edit Details -->
+  <div id="edit-details-overlay" class="overlay" role="dialog" aria-modal="true" aria-label="Update delivery details">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>Update delivery details</h2>
+        <button id="close-details-btn" type="button" class="btn-icon" aria-label="Close">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <form id="edit-details-form" class="login-form">
+        <div class="field">
+          <label for="edit-user-name">Full name</label>
+          <input id="edit-user-name" type="text" class="input" required>
+        </div>
+        <div class="field">
+          <label for="edit-user-contact">Contact number</label>
+          <input id="edit-user-contact" type="tel" class="input" required>
+        </div>
+        <div class="field">
+          <label for="edit-user-address">Complete delivery address</label>
+          <textarea id="edit-user-address" class="textarea" rows="3" required></textarea>
+        </div>
+        <button type="submit" class="btn btn-secondary btn-full">Save changes</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Overlay: Payment -->
+  <div id="payment-overlay" class="overlay overlay-scroll" role="dialog" aria-modal="true" aria-label="Complete payment">
+    <div class="modal-card" style="margin:12px auto;">
+      <div class="modal-head">
+        <h2>Complete your payment</h2>
+      </div>
+      <ol class="payment-steps">
+        <li>Screenshot the QR code or copy the account details below.</li>
+        <li>Send the exact total using your payment app.</li>
+        <li>Screenshot the completed transaction receipt.</li>
+        <li>Upload the receipt below, then tap <strong>Order paid</strong>.</li>
+      </ol>
+
+      <img id="seller-qr-code" src="./icons/logo.webp" alt="Seller QR code" class="qr-img">
+
+      <div class="payment-account">
+        <p id="seller-bank-name" style="font-weight:700;"></p>
+        <p id="seller-account-number" class="mono" style="font-size:20px;font-weight:700;"></p>
+        <p id="seller-account-name" style="color:var(--ink-secondary);"></p>
+      </div>
+
+      <div class="field" style="margin-bottom:14px;">
+        <label for="payment-screenshot">Upload transaction screenshot</label>
+        <input id="payment-screenshot" type="file" accept="image/*" class="file-input">
+      </div>
+
+      <button id="order-paid-btn" type="button" class="btn btn-primary btn-full hidden" style="min-height:46px;font-size:15px;">Order paid</button>
+      <p id="order-paid-instruction" class="hidden" style="text-align:center;font-size:12px;color:var(--ink-muted);margin:8px 0 0;">Tap to confirm and attach your receipt.</p>
+    </div>
+  </div>
+
+  <!-- Overlay: Processing -->
+  <div id="processing-overlay" class="overlay" role="status" aria-live="polite">
+    <div style="text-align:center;">
+      <span class="spinner" style="width:44px;height:44px;border-width:4px;"></span>
+      <p id="processing-message" style="color:var(--ink);font-size:15px;font-weight:600;margin-top:14px;">Processing...</p>
+    </div>
+  </div>
+
+  <!-- Overlay: Failure -->
+  <div id="failure-modal" class="overlay" role="alertdialog" aria-modal="true">
+    <div class="modal-card" style="max-width:360px;text-align:center;">
+      <svg class="icon" style="width:44px;height:44px;color:#ef4444;margin:0 auto 10px;" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/></svg>
+      <h2 style="margin:0 0 8px;color:var(--ink);font-size:18px;">Something went wrong</h2>
+      <p id="failure-message" style="margin:0 0 16px;color:var(--ink-secondary);font-size:13px;"></p>
+      <button id="failure-close-btn" type="button" class="btn btn-secondary btn-full">Close</button>
+    </div>
+  </div>
+
+  <!-- Overlay: Success -->
+  <div id="success-overlay" class="overlay" role="dialog" aria-modal="true">
+    <div class="modal-card" style="max-width:380px;text-align:center;">
+      <svg class="icon" style="width:52px;height:52px;color:var(--ok);margin:0 auto 10px;" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="9 12 11 14 15 10"/></svg>
+      <h2 style="margin:0 0 6px;color:var(--ink);font-size:21px;">Payment submitted</h2>
+      <p style="margin:0 0 14px;color:var(--ink-secondary);font-size:13px;">Your order is now queued for verification.</p>
+      <div style="background:var(--bg);border:1px solid var(--border);border-radius:var(--r-control);padding:12px;margin-bottom:14px;">
+        <div style="font-size:12px;color:var(--ink-muted);">Order reference</div>
+        <div id="success-order-ref" class="mono" style="font-size:20px;font-weight:700;color:var(--accent);margin:4px 0;"></div>
+        <div style="font-size:12px;color:var(--ink-secondary);">Screenshot this reference for your records.</div>
+      </div>
+      <p style="margin:0 0 16px;font-size:13px;color:var(--ink-muted);">Estimated arrival: <strong id="arrival-date" style="color:var(--ink);"></strong></p>
+      <button id="continue-shopping-btn" type="button" class="btn btn-secondary btn-full">Continue shopping</button>
+    </div>
+  </div>
+
+  <!-- Overlay: Image Preview -->
+  <div id="image-preview-overlay" class="overlay" role="dialog" aria-modal="true" aria-label="Product preview">
+    <div class="preview-wrap">
+      <img id="preview-image-content" src="" alt="">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <span id="preview-image-caption" style="color:var(--ink);font-weight:600;"></span>
+        <button id="preview-close-btn" type="button" class="btn btn-sm">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>
