@@ -1,4 +1,4 @@
-const CACHE_NAME = 'robostore-pwa-v2';
+const CACHE_NAME = 'robostore-pwa-v3';
 const APP_SHELL = [
   './',
   './index.html',
@@ -36,41 +36,40 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
 
-  // Never cache Apps Script API calls or cross-origin image traffic
-  if (url.origin !== self.location.origin) {
-    return;
-  }
+  // Network-first for HTML, CSS, JS, and manifest so updates stay synchronized immediately
+  const isCodeAsset = req.mode === 'navigate'
+    || /\.(html|css|js|webmanifest)$/i.test(url.pathname)
+    || url.pathname.endsWith('/');
 
-  // Network-first for HTML navigations so updates propagate promptly
-  if (req.mode === 'navigate') {
+  if (isCodeAsset) {
     event.respondWith(
       fetch(req)
         .then((res) => {
           if (res && res.ok) {
             const copy = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', copy));
+            const key = req.mode === 'navigate' ? './index.html' : req;
+            caches.open(CACHE_NAME).then((cache) => cache.put(key, copy));
           }
           return res;
         })
-        .catch(() => caches.match('./index.html'))
+        .catch(() => caches.match(req.mode === 'navigate' ? './index.html' : req))
     );
     return;
   }
 
-  // Cache-first with background refresh for same-origin static assets
+  // Cache-first for static icons/images
   event.respondWith(
     caches.match(req).then((cached) => {
-      const networkFetch = fetch(req)
-        .then((res) => {
-          if (res && res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
-          }
-          return res;
-        })
-        .catch(() => cached);
-      return cached || networkFetch;
+      if (cached) return cached;
+      return fetch(req).then((res) => {
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+        }
+        return res;
+      });
     })
   );
 });

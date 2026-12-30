@@ -6,6 +6,8 @@
   const STORAGE_CART = 'roboticsStoreCart';
   const STORAGE_PKG = 'roboticsStoreAppliedPackage';
   const STORAGE_CATALOG_CACHE = 'roboticsStoreCatalogCache_v1';
+  const STORAGE_PENDING_PAYMENT = 'roboticsStorePendingPayment_v1';
+  const STORAGE_LAST_REF = 'roboticsStoreLastOrderRef_v1';
 
   const $ = (id) => document.getElementById(id);
 
@@ -15,7 +17,11 @@
   let featuredProducts = [];
   let cart = {};
   let appliedPackage = null;
+  let activeCategory = 'All';
+  let activeSearchFilter = '';
   let orderReferenceNumber = '';
+  let paymentTotalDue = 0;
+  let pendingPayment = null; // { orderRef, totalFee }
   let paymentScreenshot = null;
   let isCartVisible = false;
   let featuredIntervals = [];
@@ -144,7 +150,100 @@
       if (savedCart) cart = JSON.parse(savedCart) || {};
       const savedPkg = localStorage.getItem(STORAGE_PKG);
       if (savedPkg) appliedPackage = JSON.parse(savedPkg);
+      const savedPending = localStorage.getItem(STORAGE_PENDING_PAYMENT);
+      if (savedPending) {
+        pendingPayment = JSON.parse(savedPending);
+        renderPendingBanner();
+      }
     } catch (_) {}
+  }
+
+  function savePendingPayment(orderRef, totalFee) {
+    pendingPayment = { orderRef, totalFee };
+    try { localStorage.setItem(STORAGE_PENDING_PAYMENT, JSON.stringify(pendingPayment)); } catch (_) {}
+    renderPendingBanner();
+  }
+
+  function clearPendingPayment() {
+    pendingPayment = null;
+    try { localStorage.removeItem(STORAGE_PENDING_PAYMENT); } catch (_) {}
+    renderPendingBanner();
+  }
+
+  function renderPendingBanner() {
+    const el = $('pending-payment-banner');
+    if (!el) return;
+    if (pendingPayment && pendingPayment.orderRef) {
+      $('pending-banner-ref').textContent = pendingPayment.orderRef;
+      $('pending-banner-total').textContent = formatCurrency(pendingPayment.totalFee || 0);
+      el.classList.remove('hidden');
+    } else {
+      el.classList.add('hidden');
+    }
+  }
+
+  function copyText(val, label) {
+    const s = String(val || '').trim();
+    if (!s) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(s).then(() => showToast(`${label} copied`)).catch(() => fallbackCopy(s, label));
+    } else {
+      fallbackCopy(s, label);
+    }
+  }
+
+  function fallbackCopy(s, label) {
+    const ta = document.createElement('textarea');
+    ta.value = s;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); showToast(`${label} copied`); } catch (_) {}
+    ta.remove();
+  }
+
+  function compressImageToBase64(file, maxDim = 1200, quality = 0.82) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Could not read file.'));
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('Invalid image.'));
+        img.onload = () => {
+          let w = img.width;
+          let h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w >= h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+            else { w = Math.round((w * maxDim) / h); h = maxDim; }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+          const dataUrl = canvas.toDataURL('image/jpeg', quality);
+          resolve({ base64Data: dataUrl.split(',')[1], fileType: 'image/jpeg' });
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function renderCategoryBar() {
+    const bar = $('category-bar');
+    if (!bar) return;
+    const cats = [...new Set(products.map((p) => String(p.category || '').trim()).filter(Boolean))].sort();
+    if (cats.length === 0) {
+      bar.classList.add('hidden');
+      activeCategory = 'All';
+      return;
+    }
+    if (activeCategory !== 'All' && !cats.includes(activeCategory)) activeCategory = 'All';
+    bar.classList.remove('hidden');
+    bar.innerHTML = ['All'].concat(cats).map((c) => `
+      <button type="button" class="cat-chip ${activeCategory === c ? 'active' : ''}" role="tab" aria-selected="${activeCategory === c}" data-cat="${escapeHtml(c)}">${escapeHtml(c)}</button>
+    `).join('');
   }
 
   function applyStoreData(data, showFeaturedOnLoad) {
@@ -152,7 +251,8 @@
     sellerInfo = data.sellerInfo || {};
     featuredProducts = data.featuredProducts || [];
 
-    renderProducts();
+    renderCategoryBar();
+    renderProducts(activeSearchFilter);
     updateCart();
 
     $('seller-qr-code').src = safeUrl(sellerInfo.qrCodeUrl);
@@ -365,8 +465,15 @@
 
   // --- Catalog Rendering ---
   function renderProducts(filter = '') {
-    const q = String(filter || '').trim().toLowerCase();
-    const list = products.filter((p) => !q || String(p.name || '').toLowerCase().includes(q) || String(p.description || '').toLowerCase().includes(q));
+    activeSearchFilter = String(filter || '');
+    const q = activeSearchFilter.trim().toLowerCase();
+    const list = products.filter((p) => {
+      if (activeCategory !== 'All' && String(p.category || '').trim() !== activeCategory) return false;
+      if (!q) return true;
+      return String(p.name || '').toLowerCase().includes(q)
+        || String(p.description || '').toLowerCase().includes(q)
+        || String(p.category || '').toLowerCase().includes(q);
+    });
     const el = $('product-list');
 
     if (list.length === 0) {
@@ -377,20 +484,28 @@
     el.innerHTML = list.map((p) => {
       const img = safeUrl(p.imageUrl);
       const qty = cart[p.id] || 0;
+      const hasStock = typeof p.stock === 'number' && !isNaN(p.stock);
+      const isOut = hasStock && p.stock <= 0;
+      const isLow = hasStock && p.stock > 0 && p.stock <= 5;
+      const stockBadge = isOut
+        ? `<span class="stock-badge out">Out of stock</span>`
+        : (isLow ? `<span class="stock-badge low">Only ${p.stock} left</span>` : '');
+      const addDisabled = isOut || (hasStock && qty >= p.stock) ? 'disabled' : '';
       return `
-        <article class="product-card" data-card-id="${escapeHtml(p.id)}">
+        <article class="product-card ${isOut ? 'out-of-stock' : ''}" data-card-id="${escapeHtml(p.id)}">
           <button type="button" class="product-img-btn" data-preview-img="${escapeHtml(img)}" data-preview-name="${escapeHtml(p.name)}">
             <img src="${escapeHtml(img)}" alt="${escapeHtml(p.name)}" loading="lazy">
           </button>
           <div class="product-body">
             <h3 class="product-name">${escapeHtml(p.name)}</h3>
             <p class="product-desc">${escapeHtml(p.description)}</p>
+            ${stockBadge}
             <div class="product-foot">
               <span class="product-price">${escapeHtml(formatCurrency(p.price))}</span>
               <div class="qty-control">
                 <button type="button" class="qty-btn remove-btn" data-id="${escapeHtml(p.id)}" aria-label="Remove ${escapeHtml(p.name)}">−</button>
                 <span class="qty-val" id="qty-${escapeHtml(p.id)}">${qty}</span>
-                <button type="button" class="qty-btn add add-btn" data-id="${escapeHtml(p.id)}" aria-label="Add ${escapeHtml(p.name)}">+</button>
+                <button type="button" class="qty-btn add add-btn" data-id="${escapeHtml(p.id)}" aria-label="Add ${escapeHtml(p.name)}" ${addDisabled}>+</button>
               </div>
             </div>
           </div>
@@ -399,7 +514,15 @@
   }
 
   function addToCart(id) {
-    cart[id] = (cart[id] || 0) + 1;
+    const p = products.find((x) => x.id === id);
+    if (!p) return;
+    const hasStock = typeof p.stock === 'number' && !isNaN(p.stock);
+    const cur = cart[id] || 0;
+    if (hasStock && cur >= p.stock) {
+      showToast(p.stock <= 0 ? `${p.name} is out of stock` : `Only ${p.stock} available for ${p.name}`);
+      return;
+    }
+    cart[id] = cur + 1;
     updateCart();
   }
 
@@ -426,10 +549,12 @@
       $('cart-items').innerHTML = '';
       $('cart-empty-msg').classList.remove('hidden');
       $('checkout-button').classList.add('hidden');
+      $('clear-cart-btn').classList.add('hidden');
       if (isCartVisible) toggleCart();
     } else {
       $('cart-empty-msg').classList.add('hidden');
       $('checkout-button').classList.remove('hidden');
+      $('clear-cart-btn').classList.remove('hidden');
       $('cart-items').innerHTML = ids.map((id) => {
         const p = products.find((x) => x.id === id);
         const q = cart[id];
@@ -473,8 +598,15 @@
     }
 
     products.forEach((p) => {
+      const qty = cart[p.id] || 0;
       const qEl = $(`qty-${p.id}`);
-      if (qEl) qEl.textContent = String(cart[p.id] || 0);
+      if (qEl) qEl.textContent = String(qty);
+      const card = document.querySelector(`[data-card-id="${CSS.escape(p.id)}"]`);
+      if (card) {
+        const addBtn = card.querySelector('.add-btn');
+        const hasStock = typeof p.stock === 'number' && !isNaN(p.stock);
+        if (addBtn) addBtn.disabled = hasStock && (p.stock <= 0 || qty >= p.stock);
+      }
     });
 
     try { localStorage.setItem(STORAGE_CART, JSON.stringify(cart)); } catch (_) {}
@@ -584,31 +716,52 @@
     hideOverlay('processing-overlay');
 
     if (result) {
+      const verifiedTotal = (typeof result.totalFee === 'number') ? result.totalFee : orderData.totalFee;
+      paymentTotalDue = verifiedTotal;
+      $('payment-exact-total').textContent = formatCurrency(verifiedTotal);
+      savePendingPayment(orderReferenceNumber, verifiedTotal);
+      try { localStorage.setItem(STORAGE_LAST_REF, orderReferenceNumber); } catch (_) {}
+      if (result.adjusted) {
+        showToast(`Order total updated to ${formatCurrency(verifiedTotal)} from latest catalog prices`);
+      }
       showOverlay('payment-overlay');
     } else {
-      $('failure-message').textContent = 'Could not submit your order after 3 attempts. Please try again shortly.';
+      $('failure-message').textContent = 'Could not submit your order. Check stock availability or try again shortly.';
       showOverlay('failure-modal');
     }
   }
 
-  function handleFileSelect(e) {
+  async function handleFileSelect(e) {
     const file = e.target.files[0];
     if (file && file.type.startsWith('image/')) {
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        const base64Data = String(ev.target.result || '').split(',')[1];
+      $('receipt-compress-note').classList.add('hidden');
+      try {
+        const compressed = await compressImageToBase64(file);
         paymentScreenshot = {
-          fileName: file.name,
-          fileType: file.type,
-          base64Data
+          fileName: file.name.replace(/\.[^.]+$/, '') + '.jpg',
+          fileType: compressed.fileType,
+          base64Data: compressed.base64Data
         };
+        $('receipt-compress-note').classList.remove('hidden');
         $('order-paid-btn').classList.remove('hidden');
         $('order-paid-instruction').classList.remove('hidden');
         $('order-paid-btn').scrollIntoView({ behavior: 'smooth', block: 'center' });
-      };
-      reader.readAsDataURL(file);
+      } catch (_) {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          paymentScreenshot = {
+            fileName: file.name,
+            fileType: file.type,
+            base64Data: String(ev.target.result || '').split(',')[1]
+          };
+          $('order-paid-btn').classList.remove('hidden');
+          $('order-paid-instruction').classList.remove('hidden');
+        };
+        reader.readAsDataURL(file);
+      }
     } else {
       paymentScreenshot = null;
+      $('receipt-compress-note').classList.add('hidden');
       $('order-paid-btn').classList.add('hidden');
       $('order-paid-instruction').classList.add('hidden');
     }
@@ -616,11 +769,12 @@
 
   async function handleOrderPaid() {
     if (!paymentScreenshot) return;
+    const targetRef = (pendingPayment && pendingPayment.orderRef) || orderReferenceNumber;
     $('processing-message').textContent = 'Uploading payment receipt...';
     showOverlay('processing-overlay');
 
     const paymentData = {
-      orderRef: orderReferenceNumber,
+      orderRef: targetRef,
       fileName: paymentScreenshot.fileName,
       fileType: paymentScreenshot.fileType,
       base64Data: paymentScreenshot.base64Data
@@ -636,26 +790,111 @@
       const max = new Date(today.getTime() + 14 * 86400000);
       const opts = { month: 'short', day: 'numeric' };
       $('arrival-date').textContent = `${min.toLocaleDateString('en-US', opts)} - ${max.toLocaleDateString('en-US', opts)}, ${max.getFullYear()}`;
-      $('success-order-ref').textContent = orderReferenceNumber;
+      $('success-order-ref').textContent = targetRef;
+      try { localStorage.setItem(STORAGE_LAST_REF, targetRef); } catch (_) {}
       showOverlay('success-overlay');
 
       cart = {};
       paymentScreenshot = null;
       appliedPackage = null;
+      clearPendingPayment();
       try {
         localStorage.removeItem(STORAGE_CART);
         localStorage.removeItem(STORAGE_PKG);
       } catch (_) {}
       $('payment-screenshot').value = '';
+      $('receipt-compress-note').classList.add('hidden');
       $('order-paid-btn').classList.add('hidden');
       $('order-paid-instruction').classList.add('hidden');
       updateCart();
       generateOrderReference();
       $('order-ref-number').textContent = orderReferenceNumber;
+      // Reload catalog silently so tracked stock stays fresh
+      apiGetStoreData().then((fresh) => {
+        try { localStorage.setItem(STORAGE_CATALOG_CACHE, JSON.stringify(fresh)); } catch (_) {}
+        applyStoreData(fresh, false);
+      }).catch(() => {});
     } else {
-      $('failure-message').textContent = `Could not upload receipt for order ${orderReferenceNumber}. Your order is saved — contact the seller at ${sellerInfo.contactNumber || 'their number'} to confirm payment.`;
+      $('failure-message').textContent = `Could not upload receipt for order ${targetRef}. Your order is saved — you can retry uploading from the banner at the top or contact the seller at ${sellerInfo.contactNumber || 'their number'}.`;
       showOverlay('failure-modal');
     }
+  }
+
+  // --- Track Order ---
+  function openTrackOverlay() {
+    $('track-error').classList.add('hidden');
+    $('track-result').classList.add('hidden');
+    const lastRef = localStorage.getItem(STORAGE_LAST_REF) || (pendingPayment && pendingPayment.orderRef) || '';
+    if (!$('track-ref-input').value && lastRef) {
+      $('track-ref-input').value = lastRef;
+    }
+    showOverlay('track-overlay');
+    setTimeout(() => $('track-ref-input').focus(), 60);
+  }
+
+  async function handleTrackSubmit(e) {
+    e.preventDefault();
+    const ref = $('track-ref-input').value.trim().toUpperCase();
+    if (!ref) return;
+    const btn = $('track-submit-btn');
+    btn.disabled = true;
+    btn.textContent = 'Checking...';
+    $('track-error').classList.add('hidden');
+    $('track-result').classList.add('hidden');
+
+    try {
+      const res = await fetch(`${API_URL}?action=trackOrder&ref=${encodeURIComponent(ref)}`, { redirect: 'follow' });
+      const data = await res.json();
+      if (!data || !data.ok) {
+        throw new Error((data && data.error) || 'Order not found.');
+      }
+      renderTrackResult(data);
+    } catch (err) {
+      $('track-error').textContent = err.message || 'Could not check order status.';
+      $('track-error').classList.remove('hidden');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Check';
+    }
+  }
+
+  function renderTrackResult(data) {
+    const stages = ['Pending Payment', 'Paid', 'Verified', 'Processing', 'Shipped'];
+    const st = String(data.paymentStatus || 'Pending Payment');
+    let activeIdx = stages.indexOf(st);
+    if (st === 'Completed') activeIdx = 5;
+    const isCancelled = st === 'Cancelled' || st === 'Refunded';
+
+    const stepsHtml = isCancelled
+      ? `<div class="alert alert-error" style="margin:10px 0;">This order is marked <strong>${escapeHtml(st)}</strong>.</div>`
+      : `<div class="track-steps">${stages.map((label, i) => {
+          const short = label === 'Pending Payment' ? 'Pending' : label;
+          const cls = i < activeIdx ? 'done' : (i === activeIdx ? 'current' : '');
+          return `<div class="track-step ${cls}"><span class="track-dot"></span><span>${escapeHtml(short)}</span></div>`;
+        }).join('')}</div>`;
+
+    const items = Array.isArray(data.parsedItems) && data.parsedItems.length
+      ? data.parsedItems
+      : (data.items ? [{ name: data.items, qty: 1 }] : []);
+    const itemsHtml = items.map((it) => `<li><span>${escapeHtml(it.name)}</span><span class="mono">x${escapeHtml(it.qty)}</span></li>`).join('');
+    const placed = data.timestamp ? new Date(data.timestamp).toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+
+    $('track-result').innerHTML = `
+      <div class="track-card">
+        <div class="track-status-head">
+          <strong class="mono" style="color:var(--accent);">${escapeHtml(data.orderRef)}</strong>
+          <span style="font-weight:700;color:var(--ink);">${escapeHtml(st)}</span>
+        </div>
+        ${placed ? `<div style="font-size:11px;color:var(--ink-muted);">Placed ${escapeHtml(placed)}</div>` : ''}
+        ${stepsHtml}
+        <ul class="track-items">${itemsHtml}</ul>
+        <div style="display:flex;justify-content:space-between;font-weight:700;color:var(--ink);padding-top:4px;">
+          <span>Total</span>
+          <span class="tabular" style="color:var(--accent);">${escapeHtml(formatCurrency(data.totalFee))}</span>
+        </div>
+        ${data.customerNote ? `<div class="track-note"><strong>Update from seller:</strong> ${escapeHtml(data.customerNote)}</div>` : ''}
+      </div>`;
+    $('track-result').classList.remove('hidden');
   }
 
   function showImagePreview(src, caption) {
@@ -763,6 +1002,41 @@
 
     $('cart-toggle-open-btn').addEventListener('click', toggleCart);
     $('cart-toggle-close-btn').addEventListener('click', toggleCart);
+    $('clear-cart-btn').addEventListener('click', () => {
+      cart = {};
+      appliedPackage = null;
+      try { localStorage.removeItem(STORAGE_PKG); } catch (_) {}
+      updateCart();
+      showToast('Cart cleared');
+    });
+    $('category-bar').addEventListener('click', (e) => {
+      const chip = e.target.closest('.cat-chip');
+      if (!chip) return;
+      activeCategory = chip.dataset.cat || 'All';
+      renderCategoryBar();
+      renderProducts(activeSearchFilter);
+    });
+    $('copy-account-btn').addEventListener('click', () => copyText(sellerInfo.accountNumber, 'Account number'));
+    $('copy-total-btn').addEventListener('click', () => copyText((Number(paymentTotalDue) || 0).toFixed(2), 'Exact amount'));
+    $('pay-later-btn').addEventListener('click', () => {
+      hideOverlay('payment-overlay');
+      showToast('Order saved — use the banner at the top to upload your receipt');
+      showPage('store-page');
+    });
+    $('resume-payment-btn').addEventListener('click', () => {
+      if (!pendingPayment) return;
+      orderReferenceNumber = pendingPayment.orderRef;
+      paymentTotalDue = Number(pendingPayment.totalFee) || 0;
+      $('payment-exact-total').textContent = formatCurrency(paymentTotalDue);
+      showOverlay('payment-overlay');
+    });
+    $('dismiss-pending-btn').addEventListener('click', clearPendingPayment);
+
+    $('track-order-login-btn').addEventListener('click', openTrackOverlay);
+    $('track-order-store-btn').addEventListener('click', openTrackOverlay);
+    $('close-track-btn').addEventListener('click', () => hideOverlay('track-overlay'));
+    $('track-form').addEventListener('submit', handleTrackSubmit);
+
     $('checkout-button').addEventListener('click', showCheckout);
     $('order-now-btn').addEventListener('click', handleOrderSubmit);
     $('payment-screenshot').addEventListener('change', handleFileSelect);
