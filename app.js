@@ -770,7 +770,18 @@
 
     $('processing-message').textContent = 'Submitting order...';
     showOverlay('processing-overlay');
-    const result = await runWithRetry(() => apiPost('submitOrder', { orderData }), 3);
+    let result = null;
+    let orderErr = '';
+    for (let i = 0; i < 3; i++) {
+      try {
+        result = await apiPost('submitOrder', { orderData });
+        break;
+      } catch (err) {
+        orderErr = err && err.message ? err.message : 'Server error.';
+        if (/out of stock|left in stock|unpaid orders|incomplete/i.test(orderErr)) break;
+        if (i < 2) await new Promise((r) => setTimeout(r, 1000));
+      }
+    }
     hideOverlay('processing-overlay');
 
     if (result) {
@@ -784,7 +795,7 @@
       }
       showOverlay('payment-overlay');
     } else {
-      $('failure-message').textContent = 'Could not submit your order. Check stock availability or try again shortly.';
+      $('failure-message').textContent = orderErr || 'Could not submit your order. Check stock availability or try again shortly.';
       showOverlay('failure-modal');
     }
   }
@@ -827,18 +838,39 @@
 
   async function handleOrderPaid() {
     if (!paymentScreenshot) return;
+    const rawRef = $('payment-ref-input').value.trim();
+    const normRef = rawRef.replace(/[^a-zA-Z0-9-]/g, '').toUpperCase();
+    if (normRef.length < 6) {
+      $('failure-message').textContent = 'Enter the payment reference number from your GCash/bank receipt (at least 6 characters).';
+      showOverlay('failure-modal');
+      return;
+    }
+
     const targetRef = (pendingPayment && pendingPayment.orderRef) || orderReferenceNumber;
     $('processing-message').textContent = 'Uploading payment receipt...';
     showOverlay('processing-overlay');
 
     const paymentData = {
       orderRef: targetRef,
+      paymentRef: normRef,
       fileName: paymentScreenshot.fileName,
       fileType: paymentScreenshot.fileType,
       base64Data: paymentScreenshot.base64Data
     };
 
-    const result = await runWithRetry(() => apiPost('submitPayment', { paymentData }), 3);
+    let result = null;
+    let lastError = '';
+    for (let i = 0; i < 3; i++) {
+      try {
+        result = await apiPost('submitPayment', { paymentData });
+        break;
+      } catch (err) {
+        lastError = err && err.message ? err.message : 'Server error.';
+        // Don't retry validation errors (like duplicate payment ref)
+        if (/already been used|valid payment reference|not found/i.test(lastError)) break;
+        if (i < 2) await new Promise((r) => setTimeout(r, 1000));
+      }
+    }
     hideOverlay('processing-overlay');
 
     if (result) {
@@ -860,6 +892,7 @@
         localStorage.removeItem(STORAGE_CART);
         localStorage.removeItem(STORAGE_PKG);
       } catch (_) {}
+      $('payment-ref-input').value = '';
       $('payment-screenshot').value = '';
       $('receipt-compress-note').classList.add('hidden');
       $('order-paid-btn').classList.add('hidden');
@@ -867,13 +900,14 @@
       updateCart();
       generateOrderReference();
       $('order-ref-number').textContent = orderReferenceNumber;
-      // Reload catalog silently so tracked stock stays fresh
       apiGetStoreData().then((fresh) => {
         try { localStorage.setItem(STORAGE_CATALOG_CACHE, JSON.stringify(fresh)); } catch (_) {}
         applyStoreData(fresh, false);
       }).catch(() => {});
     } else {
-      $('failure-message').textContent = `Could not upload receipt for order ${targetRef}. Your order is saved — you can retry uploading from the banner at the top or contact the seller at ${sellerInfo.contactNumber || 'their number'}.`;
+      $('failure-message').textContent = lastError
+        ? lastError
+        : `Could not upload receipt for order ${targetRef}. Your order is saved — retry from the top banner or contact the seller at ${sellerInfo.contactNumber || 'their number'}.`;
       showOverlay('failure-modal');
     }
   }

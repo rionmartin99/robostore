@@ -12,7 +12,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" id="link-favicon">
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" id="link-apple-icon">
-  <link rel="stylesheet" href="./styles.css?v=6">
+  <link rel="stylesheet" href="./styles.css?v=7">
   <script>
     try {
       var b = JSON.parse(localStorage.getItem('roboticsStoreBranding_v1') || 'null');
@@ -252,6 +252,12 @@
         </div>
       </div>
 
+      <div class="field" style="margin-bottom:12px;">
+        <label for="payment-ref-input">GCash / bank reference number</label>
+        <input id="payment-ref-input" type="text" class="input mono" placeholder="e.g. 1023456789012" autocomplete="off" style="text-transform:uppercase;">
+        <span style="font-size:11px;color:var(--ink-muted);">Prevents duplicate receipt reuse. Copy the Ref No. from your payment receipt.</span>
+      </div>
+
       <div class="field" style="margin-bottom:14px;">
         <label for="payment-screenshot">Upload transaction screenshot</label>
         <input id="payment-screenshot" type="file" accept="image/*" class="file-input">
@@ -327,6 +333,6 @@
     </div>
   </div>
 
-  <script src="./app.js?v=6" defer></script>
+  <script src="./app.js?v=7" defer></script>
 </body>
 </html>
