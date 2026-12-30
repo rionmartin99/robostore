@@ -432,7 +432,10 @@
           <div id="fp-price-${index}">${priceHtml}</div>
           <div id="fp-timer-${index}" class="featured-timer hidden"></div>
           <p class="featured-desc">${escapeHtml(fp.description)}</p>
-          <button type="button" class="btn btn-primary featured-buy-btn" data-index="${index}">Add package to cart</button>
+          <div class="featured-actions">
+            <button type="button" class="btn btn-primary featured-buy-btn" data-index="${index}">Add package to cart</button>
+            <button type="button" class="btn featured-dismiss-btn">Maybe next time</button>
+          </div>
         </article>`;
     }).join('');
 
@@ -481,6 +484,10 @@
   }
 
   function handleFeaturedBuy(e) {
+    if (e.target.closest('.featured-dismiss-btn')) {
+      hideOverlay('featured-products-overlay');
+      return;
+    }
     const btn = e.target.closest('.featured-buy-btn');
     if (!btn) return;
     const fp = featuredProducts[parseInt(btn.dataset.index, 10)];
