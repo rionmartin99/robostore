@@ -901,14 +901,35 @@
     $('track-result').classList.add('hidden');
 
     try {
-      const res = await fetch(`${API_URL}?action=trackOrder&ref=${encodeURIComponent(ref)}`, { redirect: 'follow' });
-      const data = await res.json();
+      let data = null;
+      try {
+        const res = await fetch(`${API_URL}?action=trackOrder&ref=${encodeURIComponent(ref)}`, {
+          redirect: 'follow',
+          cache: 'no-store'
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        data = await res.json();
+      } catch (_) {
+        // Fallback to POST (more reliable behind some mobile proxies / WebViews)
+        const postRes = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'trackOrder', orderRef: ref }),
+          redirect: 'follow',
+          cache: 'no-store'
+        });
+        if (!postRes.ok) throw new Error(`Server returned HTTP ${postRes.status}.`);
+        data = await postRes.json();
+      }
       if (!data || !data.ok) {
         throw new Error((data && data.error) || 'Order not found.');
       }
+      try { localStorage.setItem(STORAGE_LAST_REF, data.orderRef || ref); } catch (_) {}
       renderTrackResult(data);
     } catch (err) {
-      $('track-error').textContent = err.message || 'Could not check order status.';
+      $('track-error').textContent = !navigator.onLine
+        ? 'You are offline. Reconnect to check your order status.'
+        : (err.message || 'Could not retrieve order details right now. Please try again.');
       $('track-error').classList.remove('hidden');
     } finally {
       btn.disabled = false;
@@ -923,8 +944,19 @@
     if (st === 'Completed') activeIdx = 5;
     const isCancelled = st === 'Cancelled' || st === 'Refunded';
 
+    const statusHints = {
+      'Pending Payment': 'Order received — waiting for your payment screenshot.',
+      'Paid': 'Receipt received — waiting for seller verification.',
+      'Verified': 'Payment verified — queued for packing.',
+      'Processing': 'Your items are being prepared.',
+      'Shipped': 'Your order is on the way.',
+      'Completed': 'Order completed.',
+      'Cancelled': 'This order was cancelled.',
+      'Refunded': 'This order was refunded.'
+    };
+
     const stepsHtml = isCancelled
-      ? `<div class="alert alert-error" style="margin:10px 0;">This order is marked <strong>${escapeHtml(st)}</strong>.</div>`
+      ? `<div class="alert alert-error" style="margin:10px 0;">${escapeHtml(statusHints[st] || ('This order is marked ' + st + '.'))}</div>`
       : `<div class="track-steps">${stages.map((label, i) => {
           const short = label === 'Pending Payment' ? 'Pending' : label;
           const cls = i < activeIdx ? 'done' : (i === activeIdx ? 'current' : '');
@@ -935,7 +967,9 @@
       ? data.parsedItems
       : (data.items ? [{ name: data.items, qty: 1 }] : []);
     const itemsHtml = items.map((it) => `<li><span>${escapeHtml(it.name)}</span><span class="mono">x${escapeHtml(it.qty)}</span></li>`).join('');
-    const placed = data.timestamp ? new Date(data.timestamp).toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+    const placed = data.timestamp ? new Date(data.timestamp).toLocaleString('en-PH', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+    const updated = data.updatedAt ? new Date(data.updatedAt).toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+    const needsReceipt = st === 'Pending Payment' && data.hasReceipt === false;
 
     $('track-result').innerHTML = `
       <div class="track-card">
@@ -943,7 +977,10 @@
           <strong class="mono" style="color:var(--accent);">${escapeHtml(data.orderRef)}</strong>
           <span style="font-weight:700;color:var(--ink);">${escapeHtml(st)}</span>
         </div>
-        ${placed ? `<div style="font-size:11px;color:var(--ink-muted);">Placed ${escapeHtml(placed)}</div>` : ''}
+        <div style="font-size:12px;color:var(--ink-secondary);margin-bottom:4px;">${escapeHtml(statusHints[st] || '')}</div>
+        ${data.buyerMasked ? `<div style="font-size:11px;color:var(--ink-muted);">Customer: <strong style="color:var(--ink);">${escapeHtml(data.buyerMasked)}</strong></div>` : ''}
+        ${placed ? `<div style="font-size:11px;color:var(--ink-muted);">Placed ${escapeHtml(placed)}${updated ? ' — updated ' + escapeHtml(updated) : ''}</div>` : ''}
+        ${typeof data.hasReceipt === 'boolean' ? `<div style="font-size:11px;color:var(--ink-muted);margin-top:2px;">Payment receipt: <strong style="color:${data.hasReceipt ? 'var(--ok)' : 'var(--ink)'};">${data.hasReceipt ? 'Uploaded' : 'Not uploaded yet'}</strong></div>` : ''}
         ${stepsHtml}
         <ul class="track-items">${itemsHtml}</ul>
         <div style="display:flex;justify-content:space-between;font-weight:700;color:var(--ink);padding-top:4px;">
@@ -951,8 +988,21 @@
           <span class="tabular" style="color:var(--accent);">${escapeHtml(formatCurrency(data.totalFee))}</span>
         </div>
         ${data.customerNote ? `<div class="track-note"><strong>Update from seller:</strong> ${escapeHtml(data.customerNote)}</div>` : ''}
+        ${needsReceipt ? `<button id="track-upload-receipt-btn" type="button" class="btn btn-primary btn-full btn-sm" style="margin-top:12px;">Upload payment receipt</button>` : ''}
       </div>`;
     $('track-result').classList.remove('hidden');
+
+    const uploadBtn = $('track-upload-receipt-btn');
+    if (uploadBtn) {
+      uploadBtn.addEventListener('click', () => {
+        orderReferenceNumber = data.orderRef;
+        paymentTotalDue = Number(data.totalFee) || 0;
+        savePendingPayment(data.orderRef, paymentTotalDue);
+        $('payment-exact-total').textContent = formatCurrency(paymentTotalDue);
+        hideOverlay('track-overlay');
+        showOverlay('payment-overlay');
+      });
+    }
   }
 
   function showImagePreview(src, caption) {
