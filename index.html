@@ -5,14 +5,22 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>RoboStore — Robotics Parts Store</title>
   <meta name="description" content="Browse robotics parts, kits, and sensors and place orders with receipt upload.">
-  <meta name="theme-color" content="#0f172a">
+  <meta name="theme-color" content="#0f172a" id="meta-theme-color">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="RoboStore">
+  <meta name="apple-mobile-web-app-title" content="Store">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
-  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" id="link-favicon">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" id="link-apple-icon">
   <link rel="stylesheet" href="./styles.css">
+  <script>
+    try {
+      var b = JSON.parse(localStorage.getItem('roboticsStoreBranding_v1') || 'null');
+      if (b && b.themePreset) document.documentElement.setAttribute('data-theme', b.themePreset);
+      if (b && b.themeColor) document.getElementById('meta-theme-color').setAttribute('content', b.themeColor);
+      if (b && b.storeName) document.title = b.storeName;
+    } catch (_) {}
+  </script>
 </head>
 <body>
   <div id="offline-banner" class="alert alert-offline hidden" role="status">
@@ -37,9 +45,9 @@
       </button>
 
       <div class="brand-head">
-        <img src="./icons/logo.webp" alt="RoboStore logo" class="brand-logo">
-        <h1>RoboStore</h1>
-        <p>Enter your delivery details to start ordering.</p>
+        <img id="store-brand-logo" src="./icons/logo.webp" alt="Store logo" class="brand-logo">
+        <h1 id="store-brand-name">RoboStore</h1>
+        <p id="store-brand-tagline">Enter your delivery details to start ordering.</p>
       </div>
 
       <div id="login-loading" class="login-loading hidden">

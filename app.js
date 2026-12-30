@@ -8,6 +8,15 @@
   const STORAGE_CATALOG_CACHE = 'roboticsStoreCatalogCache_v1';
   const STORAGE_PENDING_PAYMENT = 'roboticsStorePendingPayment_v1';
   const STORAGE_LAST_REF = 'roboticsStoreLastOrderRef_v1';
+  const STORAGE_BRANDING = 'roboticsStoreBranding_v1';
+  const THEME_COLORS = {
+    'slate-gold': '#0f172a',
+    'daylight-cobalt': '#1d4ed8',
+    'emerald-lab': '#047857',
+    'ocean-dark': '#0b1929',
+    'crimson-workshop': '#b91c1c',
+    'graphite-amber': '#171717'
+  };
 
   const $ = (id) => document.getElementById(id);
 
@@ -246,11 +255,53 @@
     `).join('');
   }
 
+  function applyBranding(info) {
+    const s = info || {};
+    const storeName = String(s.storeName || '').trim() || 'RoboStore';
+    const storeTagline = String(s.storeTagline || '').trim() || 'Enter your delivery details to start ordering.';
+    const iconUrl = s.storeIconUrl ? safeUrl(s.storeIconUrl) : './icons/logo.webp';
+    const themePreset = THEME_COLORS[s.themePreset] ? s.themePreset : 'slate-gold';
+    const themeColor = THEME_COLORS[themePreset];
+
+    document.documentElement.setAttribute('data-theme', themePreset);
+    document.title = storeName;
+    const metaTheme = $('meta-theme-color');
+    if (metaTheme) metaTheme.setAttribute('content', themeColor);
+    const favicon = $('link-favicon');
+    if (favicon) favicon.setAttribute('href', iconUrl);
+    const appleIcon = $('link-apple-icon');
+    if (appleIcon) appleIcon.setAttribute('href', iconUrl);
+
+    const logoEl = $('store-brand-logo');
+    if (logoEl) {
+      logoEl.src = iconUrl;
+      logoEl.alt = storeName + ' logo';
+      logoEl.onerror = () => { logoEl.src = './icons/icon-192.png'; };
+    }
+    const nameEl = $('store-brand-name');
+    if (nameEl) nameEl.textContent = storeName;
+    const tagEl = $('store-brand-tagline');
+    if (tagEl) tagEl.textContent = storeTagline;
+    const installBtn = $('install-btn');
+    if (installBtn) installBtn.textContent = `Install ${storeName} app`;
+
+    try {
+      localStorage.setItem(STORAGE_BRANDING, JSON.stringify({
+        storeName,
+        storeTagline,
+        storeIconUrl: iconUrl,
+        themePreset,
+        themeColor
+      }));
+    } catch (_) {}
+  }
+
   function applyStoreData(data, showFeaturedOnLoad) {
     products = (data.products || []).slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
     sellerInfo = data.sellerInfo || {};
     featuredProducts = data.featuredProducts || [];
 
+    applyBranding(sellerInfo);
     renderCategoryBar();
     renderProducts(activeSearchFilter);
     updateCart();
@@ -1083,6 +1134,10 @@
 
   updateOnlineBanner();
   loadLocalState();
+  try {
+    const cachedBrand = JSON.parse(localStorage.getItem(STORAGE_BRANDING) || 'null');
+    if (cachedBrand) applyBranding(cachedBrand);
+  } catch (_) {}
   bindEvents();
   loadStoreData();
 })();

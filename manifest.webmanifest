@@ -1,8 +1,8 @@
 {
   "id": "/robostore/",
-  "name": "RoboStore — Robotics Parts Store",
-  "short_name": "RoboStore",
-  "description": "Browse robotics kits, sensors, and microcontroller parts and submit orders with receipt upload.",
+  "name": "Online Store",
+  "short_name": "Store",
+  "description": "Browse products and submit orders with receipt upload.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -34,6 +34,171 @@
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
+/* Curated Storefront Theme Presets (all >= 4.5:1 contrast) */
+:root[data-theme="daylight-cobalt"] {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --surface-elevated: #eef0f4;
+  --surface-input: #ffffff;
+  --border: #d1d5db;
+  --border-subtle: #e5e7eb;
+  --ink: #111827;
+  --ink-secondary: #374151;
+  --ink-muted: #64748b;
+  --accent: #1d4ed8;
+  --accent-hover: #1e40af;
+  --accent-ink: #ffffff;
+  --secondary: #334155;
+  --secondary-hover: #1e293b;
+  --secondary-ink: #ffffff;
+  --danger-bg: #fee2e2;
+  --danger-border: #fca5a5;
+  --danger-ink: #991b1b;
+  --shadow-float: 0 12px 30px rgba(15, 23, 42, 0.16);
+}
+
+:root[data-theme="emerald-lab"] {
+  --bg: #f4f7f5;
+  --surface: #ffffff;
+  --surface-elevated: #e7efe9;
+  --surface-input: #ffffff;
+  --border: #cbd5cf;
+  --border-subtle: #e1e8e4;
+  --ink: #111827;
+  --ink-secondary: #374151;
+  --ink-muted: #52635a;
+  --accent: #047857;
+  --accent-hover: #065f46;
+  --accent-ink: #ffffff;
+  --secondary: #1f2937;
+  --secondary-hover: #111827;
+  --secondary-ink: #ffffff;
+  --danger-bg: #fee2e2;
+  --danger-border: #fca5a5;
+  --danger-ink: #991b1b;
+  --shadow-float: 0 12px 30px rgba(15, 23, 42, 0.16);
+}
+
+:root[data-theme="ocean-dark"] {
+  --bg: #0b1929;
+  --surface: #132a42;
+  --surface-elevated: #1b3857;
+  --surface-input: #0b1929;
+  --border: #274a6e;
+  --border-subtle: #1e3b59;
+  --ink: #f8fafc;
+  --ink-secondary: #cbd5e1;
+  --ink-muted: #93a8bf;
+  --accent: #38bdf8;
+  --accent-hover: #0ea5e9;
+  --accent-ink: #0b1929;
+  --secondary: #2563eb;
+  --secondary-hover: #1d4ed8;
+  --secondary-ink: #ffffff;
+  --danger-bg: rgba(127, 29, 29, 0.6);
+  --danger-border: #ef4444;
+  --danger-ink: #fecaca;
+}
+
+:root[data-theme="crimson-workshop"] {
+  --bg: #f8f7f7;
+  --surface: #ffffff;
+  --surface-elevated: #f1eded;
+  --surface-input: #ffffff;
+  --border: #d6cece;
+  --border-subtle: #e8e2e2;
+  --ink: #111827;
+  --ink-secondary: #374151;
+  --ink-muted: #645959;
+  --accent: #b91c1c;
+  --accent-hover: #991b1b;
+  --accent-ink: #ffffff;
+  --secondary: #1f2937;
+  --secondary-hover: #111827;
+  --secondary-ink: #ffffff;
+  --danger-bg: #fee2e2;
+  --danger-border: #fca5a5;
+  --danger-ink: #991b1b;
+  --shadow-float: 0 12px 30px rgba(15, 23, 42, 0.16);
+}
+
+:root[data-theme="graphite-amber"] {
+  --bg: #171717;
+  --surface: #262626;
+  --surface-elevated: #323232;
+  --surface-input: #171717;
+  --border: #404040;
+  --border-subtle: #333333;
+  --ink: #fafafa;
+  --ink-secondary: #d4d4d4;
+  --ink-muted: #a3a3a3;
+  --accent: #f59e0b;
+  --accent-hover: #d97706;
+  --accent-ink: #171717;
+  --secondary: #3f3f46;
+  --secondary-hover: #52525b;
+  --secondary-ink: #fafafa;
+  --danger-bg: rgba(127, 29, 29, 0.6);
+  --danger-border: #ef4444;
+  --danger-ink: #fecaca;
+}
+
+:root[data-theme="daylight-cobalt"] .alert-offline,
+:root[data-theme="emerald-lab"] .alert-offline,
+:root[data-theme="crimson-workshop"] .alert-offline {
+  background: #fef3c7;
+  border-color: #fcd34d;
+  color: #92400e;
+}
+
+:root[data-theme="daylight-cobalt"] .pending-banner,
+:root[data-theme="emerald-lab"] .pending-banner,
+:root[data-theme="crimson-workshop"] .pending-banner {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1e3a8a;
+}
+
+:root[data-theme="daylight-cobalt"] .track-note,
+:root[data-theme="emerald-lab"] .track-note,
+:root[data-theme="crimson-workshop"] .track-note {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1e3a8a;
+}
+
+:root[data-theme="daylight-cobalt"] .stock-badge.out,
+:root[data-theme="emerald-lab"] .stock-badge.out,
+:root[data-theme="crimson-workshop"] .stock-badge.out {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+:root[data-theme="daylight-cobalt"] .stock-badge.low,
+:root[data-theme="emerald-lab"] .stock-badge.low,
+:root[data-theme="crimson-workshop"] .stock-badge.low {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+:root[data-theme="daylight-cobalt"] .cart-discount-note,
+:root[data-theme="emerald-lab"] .cart-discount-note,
+:root[data-theme="crimson-workshop"] .cart-discount-note {
+  color: #b91c1c;
+}
+
+:root[data-theme="daylight-cobalt"] .btn-icon:hover,
+:root[data-theme="emerald-lab"] .btn-icon:hover,
+:root[data-theme="crimson-workshop"] .btn-icon:hover {
+  background: rgba(15, 23, 42, 0.06);
+}
+
+:root[data-theme="daylight-cobalt"] .cart-total-bar,
+:root[data-theme="emerald-lab"] .cart-total-bar,
+:root[data-theme="crimson-workshop"] .cart-total-bar {
+  background: var(--surface-elevated);
+}
+
 *,
 *::before,
 *::after {
